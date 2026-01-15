@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  username      String    @unique
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          String    // 'admin', 'cashier', 'waiter', 'kitchen'
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  tables        Table[]
+  orders        Order[]   @relation("WaiterOrders")
+
+  @@map("users")
+  @@index([username])
+  @@index([email])
+  @@index([role])
+}
+
+model MenuItem {
+  id          String      @id @default(uuid())
+  name        String
+  description String?
+  price       Decimal
+  category    String
+  isAvailable Boolean     @default(true) @map("is_available")
+  imageUrl    String?     @map("image_url")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at")
+
+  orderItems  OrderItem[]
+
+  @@map("menu_items")
+  @@index([category])
+  @@index([isAvailable])
+  @@index([name])
+}
+
+model Table {
+  id             String    @id @default(uuid())
+  tableNumber    String    @unique @map("table_number")
+  capacity       Int
+  status         String    @default("available") // 'available', 'occupied', 'reserved', 'cleaning'
+  assignedWaiterId String? @map("assigned_waiter")
+  assignedWaiter User?     @relation(fields: [assignedWaiterId], references: [id])
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  orders         Order[]
+
+  @@map("tables")
+  @@index([status])
+  @@index([assignedWaiterId])
+}
+
+model Order {
+  id                  String    @id @default(uuid())
+  tableId             String    @map("table_id")
+  table               Table     @relation(fields: [tableId], references: [id])
+  waiterId            String    @map("waiter_id")
+  waiter              User      @relation("WaiterOrders", fields: [waiterId], references: [id])
+  status              String    @default("pending") // 'pending', 'confirmed', 'preparing', 'ready', 'served', 'completed', 'cancelled'
+  subtotal            Decimal   @default(0.00)
+  taxAmount           Decimal   @default(0.00) @map("tax_amount")
+  totalAmount         Decimal   @default(0.00) @map("total_amount")
+  specialInstructions String?   @map("special_instructions")
+  orderTime           DateTime  @default(now()) @map("order_time")
+  completedTime       DateTime? @map("completed_time")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  orderItems          OrderItem[]
+  payments            Payment[]
+
+  @@map("orders")
+  @@index([tableId])
+  @@index([waiterId])
+  @@index([status])
+  @@index([orderTime])
+}
+
+model OrderItem {
+  id                  String    @id @default(uuid())
+  orderId             String    @map("order_id")
+  order               Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId          String?   @map("menu_item_id")
+  menuItem            MenuItem? @relation(fields: [menuItemId], references: [id])
+  quantity            Int
+  unitPrice           Decimal   @map("unit_price")
+  specialInstructions String?   @map("special_instructions")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  @@map("order_items")
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+model Payment {
+  id            String    @id @default(uuid())
+  orderId       String    @map("order_id")
+  order         Order     @relation(fields: [orderId], references: [id])
+  amount        Decimal
+  paymentMethod String    @map("payment_method") // 'cash', 'card', 'digital'
+  transactionId String?   @map("transaction_id")
+  status        String    @default("pending") // 'pending', 'completed', 'failed', 'refunded'
+  paymentTime   DateTime  @default(now()) @map("payment_time")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("payments")
+  @@index([orderId])
+  @@index([paymentMethod])
+  @@index([status])
+}
